@@ -1,46 +1,119 @@
-Ton explication est **juste et structurée** : tu as parfaitement saisi le flux complet de l'information, le rôle de chacun des 4 composants et le fait qu'ils passent tous par le parent commun `App.tsx`.
+# Weekly Study Planner
 
-Pour rendre ton explication encore plus précise devant un autre développeur, affine juste un mot de vocabulaire :
+A responsive weekly study and schedule planner built with **React**, **TypeScript**, **Tailwind CSS**, and **Vite**. Designed for university students, it organizes both recurring weekly timetables and one-time tasks from Monday to Sunday, persists data locally in the browser, and automatically resets recurring courses at the start of every new week.
 
-* **`Header.tsx` est le relais (l'intermédiaire)** : il ne fait que transmettre le câble (`onAddHistory`) de `App` vers `SearchBarApp` sans y toucher.
-* **`SearchBarApp.tsx` est le déclencheur (le point d'entrée)** : c'est lui qui capture l'action de l'utilisateur (`onSubmit`) et appuie sur la télécommande pour envoyer la donnée vers `App.tsx`.
-* **`App.tsx` est la Source Unique de Vérité (*Single Source of Truth*)** : c'est parce qu'il centralise à la fois le tableau `recentSearch` et l'état `isHistoryOpen` que `DisplaySearchHistory` et `HistoryPage` peuvent tous deux s'y brancher directement.
+## Features
 
----
+- **7-Day Weekly Organization:** Switch between Monday and Sunday via a dedicated navigation bar (`DayNavBar`). The active day is persisted across page reloads.
+- **Recurring vs. One-Time Tasks:** Tag each item either as a fixed weekly schedule entry (`isRecurring: true`) or as an occasional one-time task (`isRecurring: false`).
+- **Automatic Monday Reset:** Detects when a new calendar week begins (using local date math rather than UTC strings to prevent timezone rollover bugs) and automatically applies weekly cleanup rules:
+  - Recurring tasks reset to active (`isCompleted: false`).
+  - Completed one-time tasks are removed.
+  - Unfinished one-time tasks carry over safely so nothing is lost.
+- **Unified Task Workflow:** Mark tasks as finished, restore them with **Undo**, or permanently delete them—always targeted by unique `id` (`crypto.randomUUID()`).
+- **Chronological Sorting:** Active and completed tasks are automatically sorted by `startTime` (with `endTime` as tie-breaker) on filtered copies without mutating React state.
+- **Form Validation:** Controlled multi-field form enforcing non-empty titles, required start/end times, and strict chronological order (`endTime > startTime`) with inline error feedback.
+- **Client-Side Persistence:** Tasks, selected day, and active week marker are stored in `localStorage` with defensive `try/catch` parsing and `Array.isArray` validation.
+- **Light & Dark Theme:** Global theme toggle powered by the React Context API (`useTheme`).
+- **Responsive Design:** Adapts cleanly from narrow mobile screens (`375px`) to tablets and desktop monitors.
 
-### Étape 2 : Validation par le code à l'aveugle (`StudyTodoApp`)
+## Architecture & Component Hierarchy
 
-Ton modèle mental est verrouillé. Pour prouver que tu sais désormais reconstruire cette architecture de mémoire sans modèle sous les yeux, **ferme tous les onglets de TechLibrary dans VS Code** et code de zéro ce mini-gestionnaire de tâches d'étude.
+The application follows unidirectional data flow (**Data Down, Actions Up**) with a single source of truth (`StudyTask[]`) centralized in `StudyToDoApp.tsx`.
 
-#### Cahier des charges (`StudyTodoApp`)
+```text
+src/
+├── App.tsx              # Application shell mounting ThemeProvider and layout
+├── ThemeForApp.tsx      # Global Light/Dark theme context and useTheme hook
+├── Header.tsx           # App title bar and theme switcher
+├── StudyToDoApp.tsx     # State owner (tasks, selectedDay), localStorage sync, Monday reset & handlers
+├── DayNavBar.tsx        # Stateless 7-day tab selector
+├── TaskForm.tsx         # Controlled form with local draft state and time validation
+├── TaskList.tsx         # Displays chronologically sorted active tasks for the active day
+├── FinishedTasks.tsx    # Displays completed tasks with Undo and Delete actions
+├── WeekUtils.tsx        # Pure date utilities (getWeekStartId, resetTasksForNewWeek)
+└── types.tsx            # Domain TypeScript definitions (DayOfWeek, StudyTask)
+```
 
-1. **`StudyTodoApp.tsx` (Le cerveau / Parent) :**
-* Déclare un état `tasks` de type **`string[]`** initialisé depuis `localStorage` sous la clé `"study_tasks"` (retourne `[]` si rien n'est encore enregistré).
-* Synchronise `tasks` avec `localStorage` via `useEffect` (`JSON.stringify`) à chaque modification.
-* Implémente deux fonctions :
-* `addTask(newTask: string)` : ignore les chaînes vides (`.trim()`), évite les doublons et place la nouvelle tâche en tête de liste (`[cleanedTask, ...withoutDuplicate]`).
-* `deleteTask(taskToRemove: string)` : supprime la tâche ciblée avec `.filter()`.
+### Data Model
 
+Instead of maintaining separate arrays for active, completed, and recurring items, every task lives inside a single typed `StudyTask[]` array:
 
-* Affiche `<TaskForm/>` et `<TaskList/>` en leur passant les props nécessaires.
+```ts
+export type DayOfWeek =
+  | "Monday"
+  | "Tuesday"
+  | "Wednesday"
+  | "Thursday"
+  | "Friday"
+  | "Saturday"
+  | "Sunday";
 
+export interface StudyTask {
+  id: string;
+  title: string;
+  day: DayOfWeek;
+  startTime: string;
+  endTime: string;
+  isRecurring: boolean;
+  isCompleted: boolean;
+}
+```
 
-2. **`TaskForm.tsx` (Le déclencheur) :**
-* Reçoit la prop `onAddTask: (task: string) => void`.
-* Gère son propre `<input>` contrôlé (`useState<string>("")`) et un bouton `Add Task`.
-* À la soumission (`onSubmit`), empêche le rechargement de la page (`e.preventDefault()`), appelle `onAddTask(...)` et vide l'input (`""`).
+### Local Storage Keys
 
+| Key | Purpose |
+| :--- | :--- |
+| `weekly_study_tasks` | JSON-serialized `StudyTask[]` array |
+| `selected_day` | Last active `DayOfWeek` tab |
+| `last_active_week` | Local Monday date (`YYYY-MM-DD`) of the last active week |
 
-3. **`TaskList.tsx` (L'affichage) :**
-* Reçoit les props `tasks: string[]` et `onDeleteTask: (task: string) => void`.
-* Si `tasks.length === 0`, affiche `"No study tasks planned yet."`.
-* Sinon, affiche chaque tâche dans une carte stylisée avec Tailwind CSS accompagnée d'un bouton `Delete` qui déclenche `onDeleteTask(task)`.
+## Tech Stack
 
+- **UI Library:** React
+- **Language:** TypeScript (strict checking via `tsc -b`)
+- **Styling:** Tailwind CSS
+- **Build Tool:** Vite (v8.4.3)
+- **Persistence:** Browser `localStorage`
 
-4. **Contraintes techniques :**
-* Tout en anglais (fichiers, composants, interfaces, variables, fonctions, commentaires).
-* Zéro erreur TypeScript dans l'onglet *Problems* de VS Code.
+## Getting Started
 
+Clone the repository and run the development server locally:
 
+```bash
+git clone [https://github.com/koudous-nambiema/weekly-study-planner.git](https://github.com/koudous-nambiema/weekly-study-planner.git)
+cd weekly-study-planner
+npm install
+npm run dev
+```
 
-Code ces trois fichiers de mémoire, teste l'ajout, la suppression et le rafraîchissement (`F5`) dans ton navigateur, puis envoie-moi ton code — dès qu'il est validé, nous passons à la **consommation d'API externes (`fetch` + `async/await` + TypeScript)** !
+### Quality Checks & Production Build
+
+```bash
+# Run full TypeScript project check without emitting files
+npx tsc -b --noEmit
+
+# Build optimized production bundle (outputs to dist/)
+npm run build
+
+# Preview the production build locally
+npm run preview
+```
+
+## Key Engineering Decisions & Project Evolution
+
+- **From `string[]` to `StudyTask[]`:** This project started as a minimal single-list task tracker backed by a `string[]` array and separate active/finished lists. It was refactored into a single unified object model (`StudyTask[]`) to eliminate synchronization bugs and enable Undo and weekly reset cleanly.
+- **React `<StrictMode>`-Safe Initialization:** The weekly reset check runs as a pure read inside the lazy `useState` initializer, while writing the updated `last_active_week` key is isolated inside `useEffect(..., [])`. This prevents React's double-invocation in development from overwriting the week marker before the reset completes.
+- **Timezone-Safe Week Detection:** `getWeekStartId` computes the Monday of the current week using local calendar getters (`getFullYear`, `getMonth`, `getDate`) instead of `toISOString()`, preventing UTC offset bugs around midnight on Mondays.
+
+## Roadmap (Future Improvements)
+
+- Edit existing tasks inline (title, time slot, day, and recurrence).
+- Detect time-slot overlaps within the same day.
+- Export/import weekly schedules as JSON for backup across devices.
+- Live trigger for Monday reset when the app stays open across midnight without reloading.
+
+## Author
+
+**Abdoul-Koudousse NAMBIEMA**
+GitHub: [@koudous-nambiema](https://github.com/koudous-nambiema)
